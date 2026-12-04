@@ -25,7 +25,7 @@ import { mkdirSync, existsSync, rmSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import {
-  git, fail, parseArgs, repoRoot, currentBranch, detectBase,
+  git, run, fail, parseArgs, repoRoot, currentBranch, detectBase, conventionalMessage,
   inferIssue, listWorktrees, listEvidence, evidenceRel, WORKSPACE_DIR,
 } from './issue-common.mjs';
 import { createTracker, gitHost, setTrackerStatus } from './issue-tracker.mjs';
@@ -474,6 +474,28 @@ const MERGE_HINT = {
   unknown: 'gh pr checks 와 gh pr view 로 확인하세요.',
 };
 
+/**
+ * merge·squash 커밋도 git-commit 형식을 따르게 PR 제목·본문으로 메시지를 만든다.
+ * 동작 변화는 `## 달라지는 점`, Refs 는 `## 관련` 의 `이슈: #N` 에서 가져온다.
+ */
+function mergeMessage(pr, method) {
+  const r = run('gh', ['pr', 'view', String(pr), '--json', 'title,body,baseRefName,headRefName']);
+  if (r.code !== 0) fail(`PR #${pr} 정보를 읽지 못했습니다: ${r.err || r.out}`);
+  const { title, body = '', baseRefName, headRefName } = JSON.parse(r.out);
+  const section = (body.split(/^## 달라지는 점\s*$/m)[1] || '').split(/^## /m)[0];
+  const changes = section.split('\n').map((l) => l.match(/^\s*[-*]\s+(.+)$/)?.[1]).filter(Boolean);
+  const issue = body.match(/^\s*-\s*이슈:\s*#(\d+)/m)?.[1];
+  const full = conventionalMessage({
+    subject: `${title} (#${pr})`,
+    changes: changes.length ? changes : ['사용 변화 없음'],
+    why: `PR #${pr} 를 ${baseRefName} 에 합침`,
+    how: [`${headRefName} 브랜치 ${method === 'squash' ? 'squash' : 'merge commit'}`],
+    refs: [...(issue ? [`#${issue}`] : []), `#${pr}`],
+  });
+  const [subject, ...rest] = full.split('\n');
+  return { subject, body: rest.join('\n').replace(/^\n/, '') };
+}
+
 function cmdMerge(args) {
   if (!args.pr) fail('--pr <번호> 가 필요합니다.');
   const method = args.method || 'squash';
@@ -482,7 +504,7 @@ function cmdMerge(args) {
   }
 
   // 증거 URL 이 브랜치에 의존할 수 있으므로 --delete-branch 를 붙이지 않는다.
-  const r = gitHost.prMerge(args.pr, method);
+  const r = gitHost.prMerge(args.pr, method, {}, method === 'rebase' ? {} : mergeMessage(args.pr, method));
   if (!r.ok) {
     const reason = r.err || r.out;
     const cause = mergeFailureCause(reason);

@@ -40,7 +40,7 @@ import {
   branchExists, remoteBranchExists, existingWorktreeFor, isIgnored,
   slugify, prefixFromLabels, parseIssueNumber, inferIssue,
   issueDir, evidenceDir, evidenceRel, listEvidence, ensureIgnoreBlock,
-  mirrorEvidence, resolveWorktreePath, getWorktreeLayout, syncBaseCheckout, worktreeDisplayPath,
+  mirrorEvidence, evidenceCommitMessage, commitWithMessage, resolveWorktreePath, getWorktreeLayout, syncBaseCheckout, worktreeDisplayPath,
   WORKSPACE_DIR, LEGACY_WORKSPACE_DIR, LEGACY_EVIDENCE_DIR, WORKTREE_LAYOUTS,
 } from './issue-common.mjs';
 import { createTracker, evidenceUrls, setTrackerStatus } from './issue-tracker.mjs';
@@ -361,7 +361,7 @@ function cmdEvidenceCommit(number, root) {
     console.log(JSON.stringify({ committed: false, reason: 'no staged change', files }, null, 2));
     return;
   }
-  const c = git(['commit', '-m', `docs(issue-${key}): 작업 전후 증거 자료 추가`], { cwd: root });
+  const c = commitWithMessage(evidenceCommitMessage({ root, key, issue: key, cwd: root }), root);
   if (c.code !== 0) fail(`git commit 실패: ${c.err || c.out}`);
   console.log(JSON.stringify({ committed: true, branch: currentBranch(), files }, null, 2));
 }

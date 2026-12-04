@@ -37,7 +37,7 @@ import process from 'node:process';
 import {
   git, fail, parseArgs, repoRoot, currentBranch, isLinkedWorktree, detectBase,
   evidenceKey, evidenceDir, evidenceRel, listEvidence, ensureIgnoreBlock,
-  mirrorEvidence, listWorktrees, issueDir, WORKSPACE_DIR,
+  mirrorEvidence, evidenceCommitMessage, commitWithMessage, listWorktrees, issueDir, WORKSPACE_DIR,
 } from './issue-common.mjs';
 import { createTracker, gitHost, evidenceUrls, setTrackerStatus } from './issue-tracker.mjs';
 import { publishDocumentation } from './issue-docs.mjs';
@@ -165,10 +165,7 @@ function cmdCommit(args) {
     console.log(JSON.stringify({ committed: false, reason: 'no staged change', files }, null, 2));
     return;
   }
-  const subject = issue
-    ? `docs(issue-${issue}): 작업 전후 증거 자료 추가`
-    : `docs(evidence): ${key} 작업 전후 증거 자료 추가`;
-  const c = git(['commit', '-m', subject], { cwd: root });
+  const c = commitWithMessage(evidenceCommitMessage({ root, key, issue, cwd: root }), root);
   if (c.code !== 0) fail(`git commit 실패: ${c.err || c.out}`);
   console.log(JSON.stringify({ committed: true, branch: currentBranch(), files }, null, 2));
 }

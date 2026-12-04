@@ -102,8 +102,11 @@ export const gitHost = {
     }
   },
 
-  prMerge(number, method = 'squash', opts = {}) {
-    const r = run('gh', ['pr', 'merge', String(number), `--${method}`], opts);
+  prMerge(number, method = 'squash', opts = {}, message = {}) {
+    const args = ['pr', 'merge', String(number), `--${method}`];
+    if (message.subject) args.push('--subject', message.subject);
+    if (message.body) args.push('--body', message.body);
+    const r = run('gh', args, opts);
     return { ok: r.code === 0, out: r.out, err: r.err };
   },
 

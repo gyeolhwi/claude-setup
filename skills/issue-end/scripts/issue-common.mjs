@@ -460,6 +460,40 @@ export function listEvidence(root, key) {
   return files.sort();
 }
 
+/** git-commit 스킬 형식(`TYPE(scope): 제목 - 날짜` + 동작 변화 · Why · How · Refs · Author)의 커밋 메시지. */
+export function conventionalMessage({ subject, changes = ['사용 변화 없음'], why, how = [], refs = [], cwd }) {
+  const d = new Date();
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const author = git(['config', 'user.name'], { cwd }).out || 'unknown';
+  const lines = [`${subject} - ${date}`, '', ...changes.map((c) => `- ${c}`), '', `Why: ${why}`];
+  if (how.length) lines.push('How:', ...how.map((h) => `- ${h}`));
+  lines.push('');
+  if (refs.length) lines.push(`Refs: ${refs.join(', ')}`);
+  lines.push(`Author: ${author}`);
+  return `${lines.join('\n')}\n`;
+}
+
+/** 증거 커밋 메시지. base 가 있으면 기본 브랜치 미러 커밋이다. */
+export function evidenceCommitMessage({ root, key, issue, base, cwd }) {
+  const target = issue ? `이슈 #${issue}` : key;
+  return conventionalMessage({
+    subject: base
+      ? `DOCS(evidence): ${target} 작업 증거를 ${base} 에 반영`
+      : `DOCS(evidence): ${target} 작업 증거 기록 추가`,
+    why: base
+      ? '이슈 코멘트가 기본 브랜치 경로로 증거를 가리키도록 PR 머지 전에 증거를 먼저 올림'
+      : '작업 전후 증거를 이슈 리포트에 쓰기 위함',
+    how: [`${evidenceRel(root, key)}: 증거 파일 ${base ? '복사' : '추가'}`],
+    refs: issue ? [`#${issue}`] : [],
+    cwd,
+  });
+}
+
+/** 메시지를 stdin 으로 넘겨 커밋한다 (여러 줄 본문 보존). */
+export function commitWithMessage(message, cwd) {
+  return run('git', ['commit', '-F', '-'], { cwd, input: message });
+}
+
 /**
  * 프로젝트 .gitignore 에 `.issue` 블록을 보장한다.
  * 구 `.issue-start` 줄과 구 issue-end 예외 블록은 함께 정리한다.
@@ -662,10 +696,7 @@ export function mirrorEvidence({ root, key, issue, push = false, base: explicitB
     if (a.code !== 0) throw new Error(`미러 add 실패: ${a.err}`);
 
     if (git(['diff', '--cached', '--quiet'], { cwd: tmp }).code !== 0) {
-      const subject = issue
-        ? `docs(issue-${issue}): 증거 자료 ${base} 반영`
-        : `docs(evidence): ${key} 증거 자료 ${base} 반영`;
-      const c = git(['commit', '-m', subject], { cwd: tmp });
+      const c = commitWithMessage(evidenceCommitMessage({ root, key, issue, base, cwd: tmp }), tmp);
       if (c.code !== 0) throw new Error(`미러 commit 실패: ${c.err || c.out}`);
     } else {
       result.noChange = true;
